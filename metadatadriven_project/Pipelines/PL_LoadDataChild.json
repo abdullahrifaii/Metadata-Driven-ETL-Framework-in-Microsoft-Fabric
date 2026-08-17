@@ -1,0 +1,257 @@
+{
+    "name": "PL_LoadDataChild",
+    "objectId": "ba7ff8cf-cca1-4b84-8a05-2a8d76a21943",
+    "properties": {
+        "activities": [
+            {
+                "name": "GetFileInfo",
+                "type": "Lookup",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "FabricSqlDatabaseSource",
+                        "sqlReaderQuery": {
+                            "value": "SELECT FileName From audit.FileControl where TableName = '@{pipeline().parameters.Foldername}'",
+                            "type": "Expression"
+                        },
+                        "queryTimeout": "02:00:00",
+                        "partitionOption": "None"
+                    },
+                    "firstRowOnly": false,
+                    "datasetSettings": {
+                        "annotations": [],
+                        "connectionSettings": {
+                            "name": "sqldb-metadat-dev",
+                            "properties": {
+                                "annotations": [],
+                                "type": "FabricSqlDatabase",
+                                "typeProperties": {
+                                    "workspaceId": "df332904-02e1-4129-87cc-0fd770f7157e",
+                                    "artifactId": "3ce218eb-dca5-44b3-b152-eb3e4ced8ebb"
+                                },
+                                "externalReferences": {
+                                    "connection": "54c240e0-f24d-48ca-9343-b1f13e2c0730"
+                                }
+                            }
+                        },
+                        "type": "FabricSqlDatabaseTable",
+                        "schema": []
+                    }
+                }
+            },
+            {
+                "name": "LoopInFiles",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "GetFileInfo",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('GetFileInfo').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "SetFileName",
+                            "type": "SetVariable",
+                            "dependsOn": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "filename",
+                                "value": {
+                                    "value": "@item().FileName",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "CopyFromLHtoStaging",
+                            "type": "Copy",
+                            "dependsOn": [
+                                {
+                                    "activity": "SetFileName",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "source": {
+                                    "type": "DelimitedTextSource",
+                                    "storeSettings": {
+                                        "type": "LakehouseReadSettings",
+                                        "recursive": true,
+                                        "enablePartitionDiscovery": false
+                                    },
+                                    "formatSettings": {
+                                        "type": "DelimitedTextReadSettings"
+                                    },
+                                    "datasetSettings": {
+                                        "annotations": [],
+                                        "linkedService": {
+                                            "name": "MetaDataLH",
+                                            "properties": {
+                                                "annotations": [],
+                                                "type": "Lakehouse",
+                                                "typeProperties": {
+                                                    "workspaceId": "df332904-02e1-4129-87cc-0fd770f7157e",
+                                                    "artifactId": "0b91c70d-fa2b-44c4-96db-108fc08bf6e4",
+                                                    "rootFolder": "Files"
+                                                }
+                                            }
+                                        },
+                                        "type": "DelimitedText",
+                                        "typeProperties": {
+                                            "location": {
+                                                "type": "LakehouseLocation",
+                                                "fileName": {
+                                                    "value": "@variables('filename')",
+                                                    "type": "Expression"
+                                                },
+                                                "folderPath": {
+                                                    "value": "@pipeline().parameters.Foldername",
+                                                    "type": "Expression"
+                                                }
+                                            },
+                                            "columnDelimiter": ",",
+                                            "escapeChar": "\\",
+                                            "firstRowAsHeader": true,
+                                            "quoteChar": "\""
+                                        },
+                                        "schema": []
+                                    }
+                                },
+                                "sink": {
+                                    "type": "FabricSqlDatabaseSink",
+                                    "writeBehavior": "insert",
+                                    "sqlWriterUseTableLock": false,
+                                    "datasetSettings": {
+                                        "annotations": [],
+                                        "connectionSettings": {
+                                            "name": "sqldb-metadat-dev",
+                                            "properties": {
+                                                "annotations": [],
+                                                "type": "FabricSqlDatabase",
+                                                "typeProperties": {
+                                                    "workspaceId": "df332904-02e1-4129-87cc-0fd770f7157e",
+                                                    "artifactId": "3ce218eb-dca5-44b3-b152-eb3e4ced8ebb"
+                                                },
+                                                "externalReferences": {
+                                                    "connection": "54c240e0-f24d-48ca-9343-b1f13e2c0730"
+                                                }
+                                            }
+                                        },
+                                        "type": "FabricSqlDatabaseTable",
+                                        "schema": [],
+                                        "typeProperties": {
+                                            "schema": {
+                                                "value": "@split(pipeline().parameters.StagingTableName,'.')[0]",
+                                                "type": "Expression"
+                                            },
+                                            "table": {
+                                                "value": "@split(pipeline().parameters.StagingTableName,'.')[1]",
+                                                "type": "Expression"
+                                            }
+                                        }
+                                    }
+                                },
+                                "enableStaging": false,
+                                "translator": {
+                                    "type": "TabularTranslator",
+                                    "typeConversion": true,
+                                    "typeConversionSettings": {
+                                        "allowDataTruncation": true,
+                                        "treatBooleanAsNumber": false
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "SCD2Load",
+                "type": "SqlServerStoredProcedure",
+                "dependsOn": [
+                    {
+                        "activity": "LoopInFiles",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "storedProcedureName": "[dw].[usp_SCD2_Generic]",
+                    "storedProcedureParameters": {
+                        "StagingTable": {
+                            "value": {
+                                "value": "@pipeline().parameters.StagingTableName",
+                                "type": "Expression"
+                            },
+                            "type": "String"
+                        }
+                    }
+                },
+                "connectionSettings": {
+                    "name": "sqldb-metadat-dev",
+                    "properties": {
+                        "annotations": [],
+                        "type": "FabricSqlDatabase",
+                        "typeProperties": {
+                            "workspaceId": "df332904-02e1-4129-87cc-0fd770f7157e",
+                            "artifactId": "3ce218eb-dca5-44b3-b152-eb3e4ced8ebb"
+                        },
+                        "externalReferences": {
+                            "connection": "54c240e0-f24d-48ca-9343-b1f13e2c0730"
+                        }
+                    }
+                }
+            }
+        ],
+        "parameters": {
+            "Foldername": {
+                "type": "string"
+            },
+            "StagingTableName": {
+                "type": "string"
+            }
+        },
+        "variables": {
+            "filename": {
+                "type": "String"
+            }
+        },
+        "lastModifiedByObjectId": "b6cff118-c52a-49b6-95d6-421e0e2a4127",
+        "lastPublishTime": "2026-08-13T09:10:42Z"
+    }
+}

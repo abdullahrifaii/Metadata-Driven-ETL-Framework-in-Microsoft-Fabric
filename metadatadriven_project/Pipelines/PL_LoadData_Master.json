@@ -1,0 +1,233 @@
+{
+    "name": "PL_LoadData_Master",
+    "objectId": "9f5dc8a3-b80e-4405-9c7a-6d4f152c3712",
+    "properties": {
+        "activities": [
+            {
+                "name": "GetTableInfo",
+                "type": "Lookup",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "source": {
+                        "type": "FabricSqlDatabaseSource",
+                        "sqlReaderQuery": "select folderpath,stagingtable,targettable\nfrom audit.ETL_Config\nwhere isactive = 1 and folderpath<>'Sales'",
+                        "queryTimeout": "02:00:00",
+                        "partitionOption": "None"
+                    },
+                    "firstRowOnly": false,
+                    "datasetSettings": {
+                        "annotations": [],
+                        "connectionSettings": {
+                            "name": "sqldb-metadat-dev",
+                            "properties": {
+                                "annotations": [],
+                                "type": "FabricSqlDatabase",
+                                "typeProperties": {
+                                    "workspaceId": "df332904-02e1-4129-87cc-0fd770f7157e",
+                                    "artifactId": "3ce218eb-dca5-44b3-b152-eb3e4ced8ebb"
+                                },
+                                "externalReferences": {
+                                    "connection": "54c240e0-f24d-48ca-9343-b1f13e2c0730"
+                                }
+                            }
+                        },
+                        "type": "FabricSqlDatabaseTable",
+                        "schema": []
+                    }
+                }
+            },
+            {
+                "name": "LoopInFolders",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "GetTableInfo",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "typeProperties": {
+                    "items": {
+                        "value": "@activity('GetTableInfo').output.value",
+                        "type": "Expression"
+                    },
+                    "isSequential": true,
+                    "activities": [
+                        {
+                            "name": "SetFolderPath",
+                            "type": "SetVariable",
+                            "dependsOn": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "FolderPath",
+                                "value": {
+                                    "value": "@item().FolderPath",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "SetStagingTable",
+                            "type": "SetVariable",
+                            "dependsOn": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "StagingTable",
+                                "value": {
+                                    "value": "@item().StagingTable",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "SetTableName",
+                            "type": "SetVariable",
+                            "dependsOn": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "TableName",
+                                "value": {
+                                    "value": "@item().TargetTable",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Stored procedure1",
+                            "type": "SqlServerStoredProcedure",
+                            "dependsOn": [
+                                {
+                                    "activity": "SetFolderPath",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                },
+                                {
+                                    "activity": "SetStagingTable",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                },
+                                {
+                                    "activity": "SetTableName",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "storedProcedureName": "[stg].[usp_TruncateTable]",
+                                "storedProcedureParameters": {
+                                    "StagingTableName": {
+                                        "value": {
+                                            "value": "@variables('StagingTable')",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    },
+                                    "TargetTableName": {
+                                        "value": {
+                                            "value": "@variables('TableName')",
+                                            "type": "Expression"
+                                        },
+                                        "type": "String"
+                                    }
+                                }
+                            },
+                            "connectionSettings": {
+                                "name": "sqldb-metadat-dev",
+                                "properties": {
+                                    "annotations": [],
+                                    "type": "FabricSqlDatabase",
+                                    "typeProperties": {
+                                        "workspaceId": "df332904-02e1-4129-87cc-0fd770f7157e",
+                                        "artifactId": "3ce218eb-dca5-44b3-b152-eb3e4ced8ebb"
+                                    },
+                                    "externalReferences": {
+                                        "connection": "54c240e0-f24d-48ca-9343-b1f13e2c0730"
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "name": "LoadFiles",
+                            "type": "InvokePipeline",
+                            "dependsOn": [
+                                {
+                                    "activity": "Stored procedure1",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "waitOnCompletion": true,
+                                "operationType": "InvokeFabricPipeline",
+                                "pipelineId": "ba7ff8cf-cca1-4b84-8a05-2a8d76a21943",
+                                "workspaceId": "df332904-02e1-4129-87cc-0fd770f7157e",
+                                "parameters": {
+                                    "Foldername": {
+                                        "value": "@variables('FolderPath')",
+                                        "type": "Expression"
+                                    },
+                                    "StagingTableName": {
+                                        "value": "@variables('StagingTable')",
+                                        "type": "Expression"
+                                    }
+                                }
+                            },
+                            "externalReferences": {
+                                "connection": "14bbc589-0968-451a-a905-07fc60fc343a"
+                            }
+                        }
+                    ]
+                }
+            }
+        ],
+        "variables": {
+            "FolderPath": {
+                "type": "String"
+            },
+            "StagingTable": {
+                "type": "String"
+            },
+            "TableName": {
+                "type": "String"
+            }
+        },
+        "lastModifiedByObjectId": "b6cff118-c52a-49b6-95d6-421e0e2a4127",
+        "lastPublishTime": "2026-08-13T09:00:04Z"
+    }
+}
+
